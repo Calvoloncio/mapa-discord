@@ -11,7 +11,7 @@ const REGIONS = [
   ['andalucia', 'Andalucía', ['andalucia']], ['aragon', 'Aragón', ['aragon']],
   ['asturias', 'Asturias', ['asturias']], ['baleares', 'Islas Baleares', ['baleares', 'illes balears']],
   ['canarias', 'Canarias', ['canarias']], ['cantabria', 'Cantabria', ['cantabria']],
-  ['clm', 'Castilla-La Mancha', ['castilla la mancha']], ['cyl', 'Castilla y León', ['castilla y leon']],
+  ['clm', 'Castilla-La Mancha', ['castilla la mancha']], ['cyl', 'Castilla y León', ['castilla y leon', 'castilla leon']],
   ['cataluna', 'Cataluña', ['cataluna', 'catalunya']], ['valencia', 'C. Valenciana', ['valenciana', 'valencia']],
   ['extremadura', 'Extremadura', ['extremadura']], ['galicia', 'Galicia', ['galicia']],
   ['madrid', 'Madrid', ['madrid']], ['murcia', 'Murcia', ['murcia']], ['navarra', 'Navarra', ['navarra']],
