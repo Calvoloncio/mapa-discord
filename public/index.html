@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa de la comunidad</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root{--bg:#0e1b2c;--card:#15283f;--line:#25405f;--tx:#e6f0f7;--mu:#8fa8bf;--g:#3ddc97;--b:#4ea8ff;--p:#c58cff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 Outfit,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between;padding:20px 28px}
+h1{margin:0;font-size:26px}header small{color:var(--mu)}.kpi{display:flex;gap:28px}.kpi b{display:block;font-size:24px;color:var(--g)}
+.banner{margin:0 28px;padding:8px 14px;border-radius:8px;background:#3a2f12;color:#ffd479;display:none}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:20px;padding:20px 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.chip{border:1px solid var(--line);background:none;color:var(--mu);padding:5px 14px;border-radius:99px;cursor:pointer;font:inherit}
+.chip.on{background:var(--b);border-color:var(--b);color:#06182b;font-weight:600}
+svg{width:100%;height:auto;display:block}
+path.r{stroke:var(--bg);stroke-width:.8;cursor:pointer;transition:fill .25s,transform .25s;transform-origin:center;transform-box:fill-box}
+path.r:hover{fill:var(--p)!important}path.r.sel{stroke:#fff;stroke-width:2}
+.leg{display:flex;align-items:center;gap:8px;color:var(--mu);font-size:13px}.leg i{height:10px;width:160px;border-radius:5px;background:linear-gradient(90deg,#1c4a63,#3ddc97)}
+#panel h2{margin:0 0 4px}.big{display:flex;gap:24px;margin:8px 0}.big b{font-size:26px;display:block;color:var(--g)}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#0b1626;margin:6px 0}
+.m{background:var(--b)}.f{background:var(--g)}.x{background:#5d7690}
+input{width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#0b1626;color:var(--tx);font:inherit;margin:8px 0}
+ul{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #1d3452}
+li img,.av{width:32px;height:32px;border-radius:50%;background:#2a4668;flex:none}li span{color:var(--mu);font-size:13px;margin-left:auto;text-align:right}
+.bottom{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:20px;padding:0 28px 28px}
+.pie{width:150px;height:150px;border-radius:50%;margin:8px auto}
+.row{display:grid;grid-template-columns:130px 1fr 36px;gap:8px;align-items:center;font-size:13px;cursor:pointer;padding:2px 0}
+.row div{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--b),var(--g))}.row.sel{color:var(--g)}
+.sw{display:flex;justify-content:space-around;font-size:13px;color:var(--mu)}
+@media(max-width:860px){main,.bottom{grid-template-columns:1fr;padding-left:14px;padding-right:14px}header{padding:16px 14px}.banner{margin:0 14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div><h1>Mapa de la comunidad</h1><small id="srv"></small></div>
+<div class="kpi"><div><b id="tot">–</b><small>miembros</small></div><div><small>Última actualización<br><span id="upd">–</span></small></div></div></header>
+<div class="banner" id="ban"></div>
+<main>
+ <section class="card"><div class="chips" id="gf"></div><svg id="map" viewBox="0 0 800 620" role="img" aria-label="Mapa de España"></svg>
+  <div class="leg"><span id="l0">0</span><i></i><span id="l1"></span></div></section>
+ <aside class="card" id="panel"></aside>
+</main>
+<div class="bottom"><section class="card"><h3 style="margin-top:0">Género</h3><div class="pie" id="pie"></div><div class="sw" id="sw"></div></section>
+ <section class="card"><h3 style="margin-top:0">Miembros por comunidad</h3><div id="rank"></div></section></div>
+<script>
+// Límites reales de comunidades (GeoJSON público). Para no depender de internet, descárgalo y pon una ruta local.
+const GEO_URL='https://raw.githubusercontent.com/codeforgermany/click_that_hood/main/public/data/spain-communities.geojson';
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const GL={m:'Chicos',f:'Chicas',x:'Sin clasificar'},GC={m:'#4ea8ff',f:'#3ddc97',x:'#5d7690'};
+let D,geo,sel=null,gen='all',q='';
+const $=id=>document.getElementById(id);
+const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'0%';
+const rid=name=>{const n=norm(name);return (D.regions.find(r=>r.alias.some(a=>n===a||n.includes(a)))||{}).id};
+const inGen=m=>gen==='all'||m.g===gen;
+const counts=()=>{const c={};D.members.filter(inGen).forEach(m=>m.r&&(c[m.r]=(c[m.r]||0)+1));return c};
+
+async function init(){
+  try{D=await (await fetch('data.json')).json()}catch(e){return fail('No se encuentra data.json. Ejecuta: npm run sync')}
+  $('srv').textContent=D.guild;$('tot').textContent=D.members.length;$('upd').textContent=new Date(D.updated).toLocaleString('es-ES');
+  if(D.demo){$('ban').style.display='block';$('ban').textContent='Mostrando datos de prueba. '+(D.error||'')}
+  $('gf').innerHTML=[['all','Todos'],['m','Chicos'],['f','Chicas'],['x','Sin clasificar']].map(([k,t])=>`<button class="chip" data-g="${k}">${t}</button>`).join('');
+  $('gf').onclick=e=>{if(e.target.dataset.g){gen=e.target.dataset.g;render()}};
+  try{geo=await (await fetch(GEO_URL)).json()}catch(e){fail('No se pudo cargar el GeoJSON de comunidades. Descárgalo y cambia GEO_URL.')}
+  if(geo)drawMap();render();
+}
+function fail(t){$('ban').style.display='block';$('ban').textContent=t}
+function drawMap(){
+  const svg=d3.select('#map'),isC=f=>rid(f.properties.name)==='canarias';
+  const main={type:'FeatureCollection',features:geo.features.filter(f=>!isC(f))};
+  const can={type:'FeatureCollection',features:geo.features.filter(isC)};
+  const p1=d3.geoMercator().fitExtent([[10,10],[790,610]],main),p2=d3.geoMercator().fitExtent([[20,500],[230,600]],can);
+  svg.selectAll('path').data(geo.features).join('path').attr('class','r')
+    .attr('d',f=>d3.geoPath(isC(f)?p2:p1)(f)).attr('id',f=>'r_'+rid(f.properties.name))
+    .on('click',(e,f)=>{const i=rid(f.properties.name);sel=sel===i?null:i;render()})
+    .append('title');
+}
+function render(){
+  document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.g===gen));
+  const c=counts(),mx=Math.max(1,...Object.values(c)),col=d3.scaleLinear().domain([0,mx]).range(['#1c4a63','#3ddc97']);
+  $('l1').textContent=mx;
+  d3.selectAll('path.r').each(function(f){const i=rid(f.properties.name),n=c[i]||0;
+    d3.select(this).style('fill',col(n)).classed('sel',i===sel).select('title').text(`${f.properties.name}: ${n}`)});
+  const all=D.members.filter(inGen),g={m:0,f:0,x:0};D.members.forEach(m=>g[m.g]++);
+  let a=0;$('pie').style.background='conic-gradient('+['m','f','x'].map(k=>{const s=a;a+=g[k]/D.members.length*100;return `${GC[k]} ${s}% ${a}%`}).join(',')+')';
+  $('sw').innerHTML=['m','f','x'].map(k=>`<div><b style="color:${GC[k]}">${GL[k]}</b><br>${g[k]} · ${pct(g[k],D.members.length)}</div>`).join('');
+  $('rank').innerHTML=D.regions.map(r=>[r,c[r.id]||0]).sort((a,b)=>b[1]-a[1]).map(([r,n])=>
+    `<div class="row ${r.id===sel?'sel':''}" data-r="${r.id}"><span>${r.name}</span><div style="width:${100*n/mx}%"></div><b>${n}</b></div>`).join('');
+  $('rank').onclick=e=>{const r=e.target.closest('[data-r]');if(r){sel=sel===r.dataset.r?null:r.dataset.r;render()}};
+  panel(all);
+}
+function panel(all){
+  const R=D.regions.find(r=>r.id===sel),base=sel?all.filter(m=>m.r===sel):all,tot=D.members.length;
+  const g={m:0,f:0,x:0};base.forEach(m=>g[m.g]++);
+  $('panel').innerHTML=`<h2>${R?R.name:'España y resto'}</h2><small style="color:var(--mu)">${R?'Haz clic otra vez para volver a todos':'Selecciona una comunidad en el mapa'}</small>
+  <div class="big"><div><b>${base.length}</b>miembros</div><div><b>${pct(base.length,tot)}</b>del total</div></div>
+  <div class="bar">${['m','f','x'].map(k=>`<div class="${k}" style="width:${base.length?100*g[k]/base.length:0}%"></div>`).join('')}</div>
+  <div class="sw">${['m','f','x'].map(k=>`<span>${GL[k]} ${g[k]} (${pct(g[k],base.length)})</span>`).join('')}</div>
+  <input id="q" placeholder="Buscar usuario" value="${q}"><ul id="ul"></ul>`;
+  const list=()=>{const L=base.filter(m=>norm(m.name).includes(norm(q)));
+    $('ul').innerHTML=L.slice(0,300).map(m=>`<li>${m.avatar?`<img src="${m.avatar}" alt="" loading="lazy">`:'<div class="av"></div>'}${esc(m.name)}<span>${GL[m.g]}<br>${m.r?D.regions.find(r=>r.id===m.r).name:'Sin comunidad'}</span></li>`).join('')||'<li>Sin resultados</li>'};
+  $('q').oninput=e=>{q=e.target.value;list()};list();
+}
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+init();
+</script></body></html>
