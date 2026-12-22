@@ -57,8 +57,13 @@ function demo() {
   return { demo: true, guild: 'Servidor de prueba', members };
 }
 let out, error = null;
-try { out = await live(); } catch (e) { error = e.message; console.error('Discord no disponible, uso datos de prueba:', error); out = demo(); }
-out.updated = new Date().toISOString(); out.error = error;
+try { out = await live(); } catch (e) {
+  error = e.message; console.error('Discord no disponible:', error);
+  let prev = null; try { prev = JSON.parse(fs.readFileSync('public/data.json', 'utf8')); } catch {}
+  out = prev && prev.demo === false ? prev : demo();
+}
+if (!error || out.demo) out.updated = new Date().toISOString();
+out.error = error;
 out.regions = REGIONS.map(([id, name, alias]) => ({ id, name, alias }));
 fs.writeFileSync('public/data.json', JSON.stringify(out));
 console.log(`${out.members.length} miembros (${out.demo ? 'PRUEBA' : 'reales'})`);
